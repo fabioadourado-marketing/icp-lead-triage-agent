@@ -1,0 +1,118 @@
+{
+  "name": "ICP Inbound Lead Triage Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "inbound-lead",
+        "responseMode": "onReceived"
+      },
+      "name": "Inbound lead (Webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Enrich: normalize fields + attach industry/size/region.\n// In production, call your enrichment provider here (Clearbit/Cognism/etc.).\nconst l = $json.body || $json;\nreturn [{ json: {\n  lead_id: l.lead_id || ('L' + Date.now()),\n  name: l.name, job_title: l.job_title, company: l.company,\n  email: l.email, country: l.country, source: l.source,\n  message: l.message\n}}];"
+      },
+      "name": "Enrich",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{$env.ANTHROPIC_API_KEY}}" },
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"claude-sonnet-4-6\",\n  \"max_tokens\": 400,\n  \"system\": \"<<< paste SYSTEM_PROMPT from src/icp_rubric.py >>>\",\n  \"messages\": [{\"role\": \"user\", \"content\": \"Qualify this inbound lead.\\nName: {{$json.name}}\\nJob title: {{$json.job_title}}\\nCompany: {{$json.company}}\\nEmail: {{$json.email}}\\nCountry: {{$json.country}}\\nSource: {{$json.source}}\\nMessage: {{$json.message}}\"}]\n}"
+      },
+      "name": "Claude — ICP scoring",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Parse the strict JSON the model returns and merge with the lead.\nconst lead = $node['Enrich'].json;\nconst raw = $json.content[0].text.replace(/```json|```/g, '').trim();\nconst v = JSON.parse(raw);\nreturn [{ json: { ...lead, ...v } }];"
+      },
+      "name": "Parse verdict",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{$json.tier}}",
+        "rules": {
+          "rules": [
+            { "value2": "high", "output": 0 },
+            { "value2": "medium", "output": 1 },
+            { "value2": "low", "output": 2 }
+          ]
+        }
+      },
+      "name": "Route by tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#demand-gen-alerts",
+        "text": "=:rotating_light: *High-fit lead* ({{$json.fit_score}}) — {{$json.name}}, {{$json.job_title}} @ {{$json.company}}\nInterest: {{$json.product_interest}} · Region: {{$json.region}}\nWhy: {{$json.reasoning}}"
+      },
+      "name": "Slack — alert rep",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1360, 180]
+    },
+    {
+      "parameters": { "operation": "append", "sheetId": "<<RESULTS_SHEET_ID>>" },
+      "name": "Log — high",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1360, 300]
+    },
+    {
+      "parameters": { "operation": "append", "sheetId": "<<NURTURE_SHEET_ID>>" },
+      "name": "Add to nurture",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1360, 420]
+    },
+    {
+      "parameters": { "operation": "append", "sheetId": "<<SUPPRESSED_SHEET_ID>>" },
+      "name": "Suppress + log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1360, 540]
+    }
+  ],
+  "connections": {
+    "Inbound lead (Webhook)": { "main": [[{ "node": "Enrich", "type": "main", "index": 0 }]] },
+    "Enrich": { "main": [[{ "node": "Claude — ICP scoring", "type": "main", "index": 0 }]] },
+    "Claude — ICP scoring": { "main": [[{ "node": "Parse verdict", "type": "main", "index": 0 }]] },
+    "Parse verdict": { "main": [[{ "node": "Route by tier", "type": "main", "index": 0 }]] },
+    "Route by tier": {
+      "main": [
+        [{ "node": "Slack — alert rep", "type": "main", "index": 0 }, { "node": "Log — high", "type": "main", "index": 0 }],
+        [{ "node": "Add to nurture", "type": "main", "index": 0 }],
+        [{ "node": "Suppress + log", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {},
+  "_comment": "Reference export. Paste the SYSTEM_PROMPT from src/icp_rubric.py into the Claude node, wire your Slack + Google Sheets credentials, and set ANTHROPIC_API_KEY in n8n env. Mirrors the Python pipeline in src/."
+}

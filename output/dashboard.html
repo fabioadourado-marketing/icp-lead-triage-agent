@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICP lead triage — qualification readout</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink:#16201f; --panel:#fbfaf7; --line:#e3e0d6; --dim:#6b6f6c;
+    --teal:#0f6e56; --teal-bg:#e1f5ee; --amber:#854f0b; --amber-bg:#faeeda;
+    --slate:#5f5e5a; --slate-bg:#f1efe8; --accent:#1d9e75;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#f3f1ea; color:var(--ink);
+    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    line-height:1.5; padding:32px 20px; }
+  .wrap { max-width:980px; margin:0 auto; }
+  .mono { font-family:'IBM Plex Mono',ui-monospace,'SF Mono',Menlo,monospace; }
+  header { display:flex; justify-content:space-between; align-items:flex-end;
+    border-bottom:2px solid var(--ink); padding-bottom:14px; margin-bottom:4px; }
+  h1 { font-size:20px; margin:0; font-weight:600; letter-spacing:-0.01em; }
+  .sub { color:var(--dim); font-size:13px; margin-top:4px; }
+  .tag { font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--dim);
+    text-transform:uppercase; letter-spacing:0.08em; }
+  .readout { display:grid; grid-template-columns:repeat(4,1fr); gap:1px;
+    background:var(--line); border:1px solid var(--line); margin:22px 0; }
+  .cell { background:var(--panel); padding:18px 16px; }
+  .cell .num { font-family:'IBM Plex Mono',monospace; font-size:30px; font-weight:500;
+    letter-spacing:-0.02em; line-height:1; }
+  .cell .lbl { font-size:11px; color:var(--dim); text-transform:uppercase;
+    letter-spacing:0.07em; margin-top:8px; }
+  .cell .foot { font-size:12px; color:var(--dim); margin-top:4px; }
+  .accent { color:var(--accent); }
+  .barwrap { margin:26px 0 8px; }
+  .barwrap h2 { font-size:13px; text-transform:uppercase; letter-spacing:0.06em;
+    color:var(--dim); margin:0 0 10px; font-weight:600; }
+  .bar { display:flex; height:34px; border-radius:6px; overflow:hidden;
+    border:1px solid var(--line); }
+  .bar span { display:flex; align-items:center; justify-content:center;
+    font-size:12px; font-weight:600; color:#fff; }
+  .b-high { background:var(--teal); } .b-med { background:#ba7517; }
+  .b-low { background:#888780; }
+  .legend { display:flex; gap:18px; margin-top:10px; font-size:12px; color:var(--dim); }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px;
+    vertical-align:middle; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px; }
+  th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:0.05em;
+    color:var(--dim); border-bottom:1px solid var(--line); padding:8px 10px; font-weight:600; }
+  td { padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  td.dim { color:var(--dim); } td.small { font-size:12px; }
+  .pill { font-family:'IBM Plex Mono',monospace; font-size:11px; padding:2px 7px;
+    border-radius:4px; background:var(--slate-bg); color:var(--slate); }
+  .pill.emea { background:var(--teal-bg); color:var(--teal); }
+  .pill.americas { background:#e6f1fb; color:#185fa5; }
+  .pill.apac { background:var(--amber-bg); color:var(--amber); }
+  .note { font-size:12px; color:var(--dim); margin-top:28px; border-top:1px solid var(--line);
+    padding-top:14px; }
+  @media (max-width:640px) { .readout { grid-template-columns:repeat(2,1fr); } }
+</style></head>
+<body><div class="wrap">
+  <header>
+    <div><h1>ICP lead triage — qualification readout</h1>
+      <div class="sub">Synthetic demand-gen dataset · scientific instrumentation</div></div>
+    <div class="tag">engine: offline-heuristic</div>
+  </header>
+
+  <div class="readout">
+    <div class="cell"><div class="num">80</div><div class="lbl">Leads processed</div>
+      <div class="foot">in one run</div></div>
+    <div class="cell"><div class="num accent">32</div><div class="lbl">Rep alerts fired</div>
+      <div class="foot">high-fit only</div></div>
+    <div class="cell"><div class="num">95.0%</div><div class="lbl">Routing accuracy</div>
+      <div class="foot">vs. hand-labeled set</div></div>
+    <div class="cell"><div class="num">7.8h</div><div class="lbl">Triage hours saved</div>
+      <div class="foot">modeled · 8.0h → 0.18h</div></div>
+  </div>
+
+  <div class="barwrap">
+    <h2>Fit distribution</h2>
+    <div class="bar">
+      <span class="b-high" style="width:40.0%">32 high</span>
+      <span class="b-med" style="width:30.0%">24 medium</span>
+      <span class="b-low" style="width:30.0%">24 low</span>
+    </div>
+    <div class="legend">
+      <span><span class="dot" style="background:var(--teal)"></span>High — route + draft</span>
+      <span><span class="dot" style="background:#ba7517"></span>Medium — nurture</span>
+      <span><span class="dot" style="background:#888780"></span>Low — suppress</span>
+      <span>· avg score 58.8</span>
+    </div>
+  </div>
+
+  <div class="barwrap">
+    <h2>High-fit leads routed to sales</h2>
+    <table>
+      <thead><tr><th>Score</th><th>Name</th><th>Role</th><th>Company</th><th>Region</th><th>Why (agent reasoning)</th></tr></thead>
+      <tbody><tr><td class='mono'>98</td><td>Fatima Ivanova</td><td class='dim'>QA Manager</td><td>Cerelon Biologics</td><td><span class='pill emea'>EMEA</span></td><td class='dim small'>Offline heuristic: application signal (container closure integrity, headspace); qualifying…</td></tr><tr><td class='mono'>84</td><td>Hiroshi Sato</td><td class='dim'>QA Manager</td><td>Cerelon Biologics</td><td><span class='pill emea'>EMEA</span></td><td class='dim small'>Offline heuristic: application signal (moisture); qualifying role (qa).…</td></tr><tr><td class='mono'>84</td><td>Sofia Dubois</td><td class='dim'>QC Analyst</td><td>Halденberg Pharma GmbH</td><td><span class='pill emea'>EMEA</span></td><td class='dim small'>Offline heuristic: application signal (moisture); qualifying role (qc); target company typ…</td></tr><tr><td class='mono'>98</td><td>Lukas Berg</td><td class='dim'>Lab Manager, Sterile Ops</td><td>Kyowa Lyo K.K.</td><td><span class='pill emea'>EMEA</span></td><td class='dim small'>Offline heuristic: application signal (moisture, vial); qualifying role (lab manager).…</td></tr><tr><td class='mono'>98</td><td>Marco Dubois</td><td class='dim'>QA Manager</td><td>NordVax AB</td><td><span class='pill emea'>EMEA</span></td><td class='dim small'>Offline heuristic: application signal (cci, syringe); qualifying role (qa).…</td></tr><tr><td class='mono'>98</td><td>Mei Tanaka</td><td class='dim'>Analytical Scientist</td><td>BioNexa Therapeutics</td><td><span class='pill americas'>Americas</span></td><td class='dim small'>Offline heuristic: application signal (cci, headspace); qualifying role (analytical scient…</td></tr><tr><td class='mono'>98</td><td>Priya Moreau</td><td class='dim'>QA Manager</td><td>Cerelon Biologics</td><td><span class='pill emea'>EMEA</span></td><td class='dim small'>Offline heuristic: application signal (cci, syringe); qualifying role (qa).…</td></tr><tr><td class='mono'>98</td><td>Marco Rossi</td><td class='dim'>Head of Quality Control</td><td>Sterigen Fill-Finish</td><td><span class='pill emea'>EMEA</span></td><td class='dim small'>Offline heuristic: application signal (container closure integrity, headspace); qualifying…</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="note">
+    Modeled figures assume 6 min manual triage per lead vs. ~8s automated.
+    Accuracy is measured against a hand-labeled ground-truth class baked into the synthetic generator.
+    All data is synthetic — no real CRM records are used.
+  </div>
+</div>
+<script>window.__ICP__ = {"n": 80, "tiers": {"low": 24, "high": 32, "medium": 24}, "regions": {"EMEA": 52, "unknown": 8, "APAC": 8, "Americas": 12}, "avg": 58.8, "alerts": 32, "accuracy": 95.0, "manual_hours": 8.0, "auto_hours": 0.18, "saved_hours": 7.8, "engine": "offline-heuristic"};</script>
+</body></html>
