@@ -52,10 +52,18 @@ not a substitute for the model.
 
 ## Deploying the n8n version
 
-Import `n8n/workflow.json`, paste the `SYSTEM_PROMPT` from `src/icp_rubric.py` into the
-Claude (HTTP Request) node, wire your Slack + Google Sheets credentials, and set
-`ANTHROPIC_API_KEY` in the n8n environment. The Python pipeline and the n8n workflow
-implement the same logic — the Python version is the readable reference.
+Import `n8n/workflow.json` into n8n. The ICP rubric is already embedded in the Enrich node.
+
+1. **Claude:** create a Header Auth credential (name `x-api-key`, value your Anthropic API key) and select it in the Claude node.
+2. **Google Sheets:** create a sheet with three tabs (High, Nurture, Suppressed) using the lead fields as headers, connect your Google account and select one tab per node with "Map automatically".
+3. **Gmail:** connect your Google account and set the recipient in the alert node.
+
+### Verified run (Dec 2026)
+
+Tested end to end on n8n Cloud with synthetic leads:
+
+- **High fit lead** (QA Manager, CCI need): scored 90 by Claude, routed to the rep email alert and logged to the High tab.
+- **Low fit lead** (vendor pitch, no company): routed to Suppress and logged, no rep alert sent.
 
 ## Notes
 
