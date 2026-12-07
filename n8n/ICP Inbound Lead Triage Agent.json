@@ -1,0 +1,782 @@
+{
+  "name": "ICP Inbound Lead Triage Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "inbound-lead",
+        "options": {}
+      },
+      "name": "Inbound lead (Webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        0,
+        256
+      ],
+      "id": "f9ea78dd-c95a-4ae6-95d3-f64c6f2c2a0d",
+      "webhookId": "b9b5ae88-c998-4b52-ae61-893089da5fb8"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Enrich: normalize fields. In production, call an enrichment provider here.\n// The ICP rubric (SYSTEM_PROMPT from src/icp_rubric.py) lives here, so it is passed to Claude safely escaped.\nconst SYSTEM_PROMPT = \"You are the inbound lead-qualification engine for a B2B company that sells laser-based headspace analysis and container closure integrity (CCI) instruments to pharmaceutical and biopharma manufacturers. You think like an experienced demand-generation lead who has qualified thousands of inbound leads in this regulated, technical market.\\n\\nYour job: read one inbound lead (which includes free-text the person typed) and return a qualification verdict as STRICT JSON. No prose outside the JSON.\\n\\nHow to judge fit \\u2014 apply this rubric, do not just keyword-match:\\n\\nHIGH FIT (score 75-100): The person plausibly has a real CCI / headspace / moisture-oxygen problem to solve. Strong signals: a quality/analytical/validation/packaging role (e.g. QC, QA, quality control, quality assurance, analytical scientist, analytical chemist, lab manager, laboratory manager\\u2026) at a pharma / biopharma / CDMO / vaccine / fill-finish organization, AND a concrete application interest (e.g. container closure integrity, CCI, headspace, headspace analysis, moisture, oxygen, residual oxygen, lyophilized\\u2026). A clear hand-raiser (\\\"we need to test residual oxygen in lyophilized vials\\\") sits at the top of this band even with a thin title.\\n\\nMEDIUM FIT (score 40-74): Plausible but unproven. Adjacent industry (medical device, academic research, early-stage biotech), unclear budget or authority, a relevant application but a vague role, or strong role but no stated application. Worth nurturing, not worth interrupting a rep for.\\n\\nLOW FIT (score 0-39): Not a buyer. Students/job-seekers, vendors pitching services, agencies, spam, unrelated industries with no packaging/sterility angle, or no company and no application.\\n\\nRead the FREE-TEXT carefully \\u2014 that's where the real signal is. A QC analyst at a CDMO asking about \\\"oxygen ingress in our pre-filled syringes\\\" is a top lead regardless of how the form fields look. A generic \\\"send me info\\\" from a personal email with no company is not.\\n\\nInfer region from country, company suffix, or context: EMEA, Americas, APAC, or unknown.\\n\\nSet funnel_stage: hand_raiser (explicit need/timeline), evaluating (comparing options), early_research (learning), not_a_fit.\\n\\nReturn ONLY this JSON object, nothing else:\\n{\\n  \\\"fit_score\\\": <int 0-100>,\\n  \\\"tier\\\": \\\"high\\\" | \\\"medium\\\" | \\\"low\\\",\\n  \\\"product_interest\\\": \\\"<short label e.g. 'CCI / headspace', 'moisture/oxygen', 'unclear'>\\\",\\n  \\\"funnel_stage\\\": \\\"hand_raiser\\\" | \\\"evaluating\\\" | \\\"early_research\\\" | \\\"not_a_fit\\\",\\n  \\\"region\\\": \\\"EMEA\\\" | \\\"Americas\\\" | \\\"APAC\\\" | \\\"unknown\\\",\\n  \\\"reasoning\\\": \\\"<1-2 sentences a sales rep would trust, naming the signals you used>\\\"\\n}\";\nconst l = $json.body || $json;\nreturn { json: {\n  lead_id: l.lead_id || ('L' + Date.now()),\n  name: l.name, job_title: l.job_title, company: l.company,\n  email: l.email, country: l.country, source: l.source,\n  message: l.message,\n  system_prompt: SYSTEM_PROMPT\n}};"
+      },
+      "name": "Enrich",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        256
+      ],
+      "id": "322e9434-83bf-4da8-8fff-fa6a261b3497"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 400, system: $json.system_prompt, messages: [{ role: 'user', content: 'Qualify this inbound lead.\\nName: ' + $json.name + '\\nJob title: ' + $json.job_title + '\\nCompany: ' + $json.company + '\\nEmail: ' + $json.email + '\\nCountry: ' + $json.country + '\\nSource: ' + $json.source + '\\nMessage: ' + $json.message }] }) }}",
+        "options": {}
+      },
+      "name": "Claude — ICP scoring",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        528,
+        256
+      ],
+      "id": "bd4102d1-7e49-43de-97a8-957849757e58",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "2yWEjb4jzr1GytRK",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Parse the strict JSON the model returns and merge with the lead (without the prompt).\nconst { system_prompt, ...lead } = $('Enrich').item.json;\nconst raw = $json.content[0].text.replace(/```json|```/g, '').trim();\nconst v = JSON.parse(raw);\nreturn { json: { ...lead, ...v, scored_at: new Date().toISOString() } };"
+      },
+      "name": "Parse verdict",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        256
+      ],
+      "id": "50f8d8c7-0132-4501-98fd-1cd8b37640ca"
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{$json.tier}}",
+        "rules": {
+          "rules": [
+            {
+              "value2": "high"
+            },
+            {
+              "value2": "medium",
+              "output": 1
+            },
+            {
+              "value2": "low",
+              "output": 2
+            }
+          ]
+        }
+      },
+      "name": "Route by tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [
+        1024,
+        256
+      ],
+      "id": "163aaabb-7182-4735-9e59-ccb93159343c"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "12KvEIm5swf8uF7xu6TK9_y7vZ3E5Wf8KIgjP7JSKmPM",
+          "mode": "list",
+          "cachedResultName": "ICP Triage Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/12KvEIm5swf8uF7xu6TK9_y7vZ3E5Wf8KIgjP7JSKmPM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "High",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/12KvEIm5swf8uF7xu6TK9_y7vZ3E5Wf8KIgjP7JSKmPM/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "job_title",
+              "displayName": "job_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "country",
+              "displayName": "country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fit_score",
+              "displayName": "fit_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "product_interest",
+              "displayName": "product_interest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "funnel_stage",
+              "displayName": "funnel_stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "region",
+              "displayName": "region",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reasoning",
+              "displayName": "reasoning",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scored_at",
+              "displayName": "scored_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Log — high",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1360,
+        176
+      ],
+      "id": "0a5144f3-23c4-4c6b-8f62-905022e9d7ba",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "XV6xnG4WX4ZzpRQL",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "12KvEIm5swf8uF7xu6TK9_y7vZ3E5Wf8KIgjP7JSKmPM",
+          "mode": "list",
+          "cachedResultName": "ICP Triage Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/12KvEIm5swf8uF7xu6TK9_y7vZ3E5Wf8KIgjP7JSKmPM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1163867949,
+          "mode": "list",
+          "cachedResultName": "Nurture",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/12KvEIm5swf8uF7xu6TK9_y7vZ3E5Wf8KIgjP7JSKmPM/edit#gid=1163867949"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "job_title",
+              "displayName": "job_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "country",
+              "displayName": "country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fit_score",
+              "displayName": "fit_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "product_interest",
+              "displayName": "product_interest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "funnel_stage",
+              "displayName": "funnel_stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "region",
+              "displayName": "region",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reasoning",
+              "displayName": "reasoning",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scored_at",
+              "displayName": "scored_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Add to nurture",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1360,
+        368
+      ],
+      "id": "82cda835-08e4-46ec-b0d7-ae800dfd3f7e",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "XV6xnG4WX4ZzpRQL",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "12KvEIm5swf8uF7xu6TK9_y7vZ3E5Wf8KIgjP7JSKmPM",
+          "mode": "list",
+          "cachedResultName": "ICP Triage Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/12KvEIm5swf8uF7xu6TK9_y7vZ3E5Wf8KIgjP7JSKmPM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 159144855,
+          "mode": "list",
+          "cachedResultName": "Suppressed",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/12KvEIm5swf8uF7xu6TK9_y7vZ3E5Wf8KIgjP7JSKmPM/edit#gid=159144855"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "job_title",
+              "displayName": "job_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "country",
+              "displayName": "country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fit_score",
+              "displayName": "fit_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "product_interest",
+              "displayName": "product_interest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "funnel_stage",
+              "displayName": "funnel_stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "region",
+              "displayName": "region",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reasoning",
+              "displayName": "reasoning",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scored_at",
+              "displayName": "scored_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Suppress + log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1360,
+        544
+      ],
+      "id": "820aa9e2-b959-47f4-90b9-ccbafca52ac4",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "XV6xnG4WX4ZzpRQL",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "fabioadourado@gmail.com",
+        "subject": "=High fit lead ({{ $json.fit_score }}): {{ $json.name }}, {{ $json.company }}",
+        "message": "={{ $json.name }}, {{ $json.job_title }} at {{ $json.company }} ({{ $json.country }}) Interest: {{ $json.product_interest }} Region: {{ $json.region }} Stage: {{ $json.funnel_stage }}  Why: {{ $json.reasoning }}  Message: {{ $json.message }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        16
+      ],
+      "id": "a2b52688-9026-4aba-aae2-be0b53d1448a",
+      "name": "Email, alert rep",
+      "webhookId": "bda42ab5-4cb9-4f45-86a4-57266fc2c1c3",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "sxzOZPsYW0DI5Dt7",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "Inbound lead (Webhook)": [
+      {
+        "json": {
+          "body": {
+            "lead_id": "L0012",
+            "name": "Chloe Kim",
+            "job_title": "Outreach Specialist",
+            "company": "",
+            "email": "chloe.kim@gmail.com",
+            "country": "",
+            "source": "Contact form",
+            "message": "Increase your sales with our outbound lead gen service. 200 meetings/month guaranteed."
+          }
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Inbound lead (Webhook)": {
+      "main": [
+        [
+          {
+            "node": "Enrich",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich": {
+      "main": [
+        [
+          {
+            "node": "Claude — ICP scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude — ICP scoring": {
+      "main": [
+        [
+          {
+            "node": "Parse verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse verdict": {
+      "main": [
+        [
+          {
+            "node": "Route by tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by tier": {
+      "main": [
+        [
+          {
+            "node": "Log — high",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email, alert rep",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add to nurture",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Suppress + log",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "69af6bd1-d2c3-4c5a-a8b8-78366852562a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b5740791582e20cc73530c49f46ae037ffb02a4cb92369a677fbf9d1bc2be29e"
+  },
+  "nodeGroups": [],
+  "id": "B5IERaTEtGH0c9B8",
+  "tags": []
+}
